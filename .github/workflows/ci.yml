@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          pip install -e .
+
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Test
+        run: pytest --cov --cov-report=term-missing --cov-fail-under=90
+
+      - name: Remediated sample config must score 100%
+        run: ncc audit samples/fixed --fail-on low --min-score 100
+
+      - name: Remediated sample config must match its golden template
+        run: ncc golden samples/golden/access-switch.j2 samples/fixed/access-sw-01.cfg --vars samples/golden/vars/access-sw-01.yaml
+
+      - name: Build demo report from sample fleet (findings expected, so exit code is not enforced)
+        run: ncc audit samples/configs --html reports/compliance.html --json reports/compliance.json --fail-on none
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compliance-report
+          path: reports/

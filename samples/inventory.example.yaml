@@ -1,0 +1,13 @@
+# Inventory for `ncc fetch`. Credentials are read from NCC_USERNAME / NCC_PASSWORD
+# (and NCC_ENABLE_SECRET if needed) or prompted for. Never put them in this file.
+hosts:
+  - name: core-rtr-01
+    host: 10.255.0.1
+    device_type: cisco_xe
+  - name: access-sw-01
+    host: 10.10.99.21
+    device_type: cisco_xe
+  - name: branch-rtr-01
+    host: 10.21.10.1
+    device_type: cisco_ios
+    port: 22

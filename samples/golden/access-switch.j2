@@ -1,0 +1,50 @@
+! Golden template: standard access switch (Catalyst 9300, IOS XE 17.x).
+! Rendered with Jinja2. Every line below must exist on the device; in --strict
+! mode, extra lines inside these sections are reported too.
+hostname {{ hostname }}
+service timestamps log datetime msec localtime show-timezone
+service password-encryption
+ip ssh version 2
+aaa new-model
+aaa authentication login default group tacacs+ local
+no ip http server
+{% for server in ntp_servers %}
+ntp server {{ server }}
+{% endfor %}
+logging host {{ syslog_server }}
+logging trap informational
+!
+ip access-list standard MGMT-ACCESS
+ 10 permit {{ mgmt_subnet }} {{ mgmt_wildcard }}
+ 20 deny   any log
+!
+{% for port in user_ports %}
+interface {{ port }}
+ switchport access vlan {{ user_vlan }}
+ switchport mode access
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security violation restrict
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+{% endfor %}
+{% for port in unused_ports %}
+interface {{ port }}
+ shutdown
+!
+{% endfor %}
+interface {{ uplink }}
+ switchport trunk native vlan {{ native_vlan }}
+ switchport mode trunk
+!
+line con 0
+ exec-timeout 10 0
+line vty 0 4
+ access-class MGMT-ACCESS in vrf-also
+ exec-timeout 10 0
+ transport input ssh
+line vty 5 15
+ access-class MGMT-ACCESS in vrf-also
+ exec-timeout 10 0
+ transport input ssh

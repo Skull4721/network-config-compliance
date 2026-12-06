@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Config drift: {{ report.left }} vs {{ report.right }}</title>
+<style>
+  :root { --ink: #1d2433; --muted: #5b6478; --line: #e3e6ec; --bg: #f5f6f8; --add: #e7f6ec; --add-ink: #05603a; --del: #fdecea; --del-ink: #a0231b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--bg); }
+  header.top { background: #1d2433; color: #fff; padding: 22px 32px; }
+  header.top h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  header.top .meta { color: #b8c0d0; font-size: 12.5px; margin-top: 4px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 32px 48px; }
+  .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 18px; }
+  .tile { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+  .tile .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .tile .value { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .section { background: #fff; border: 1px solid var(--line); border-radius: 8px; margin-top: 12px; overflow: hidden; }
+  .section .head { padding: 9px 14px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center; background: #fafbfc; }
+  .section .head code { font-weight: 600; }
+  .kind { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 4px; background: #e9ecf2; color: #39425a; }
+  .kind.added { background: var(--add); color: var(--add-ink); } .kind.removed { background: var(--del); color: var(--del-ink); }
+  .ordered { color: var(--muted); font-size: 12px; margin-left: auto; }
+  code, pre { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 12.5px; }
+  .lines { margin: 0; padding: 6px 0; font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 12.5px; }
+  .lines div { padding: 1px 14px; white-space: pre; }
+  .lines .del { background: var(--del); color: var(--del-ink); }
+  .lines .add { background: var(--add); color: var(--add-ink); }
+  .clean { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 18px; color: #067647; font-weight: 600; }
+  .legend { color: var(--muted); font-size: 12.5px; margin: 0 0 6px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>{% if report.mode == 'golden' %}Golden config check: {{ report.right }}{% else %}Config drift: {{ report.right }}{% endif %}</h1>
+  <div class="meta">{{ report.left }} &rarr; {{ report.right }} &middot; generated {{ generated_at }} &middot; network-config-compliance {{ version }}</div>
+</header>
+<main>
+  {% set s = report.summary() %}
+  <div class="tiles">
+    <div class="tile"><div class="label">Sections changed</div><div class="value">{{ s.sections_changed }}</div></div>
+    <div class="tile"><div class="label">Sections {{ 'missing' if report.mode == 'golden' else 'removed' }}</div><div class="value">{{ s.sections_removed }}</div></div>
+    <div class="tile"><div class="label">Sections added</div><div class="value">{{ s.sections_added }}</div></div>
+    <div class="tile"><div class="label">Lines +</div><div class="value">{{ s.lines_added }}</div></div>
+    <div class="tile"><div class="label">Lines &minus;</div><div class="value">{{ s.lines_removed }}</div></div>
+  </div>
+  {% if report.mode == 'golden' %}
+  <p class="legend">Red lines are required by the golden template and missing on the device. Green lines (strict mode) are extra lines inside template-defined sections.</p>
+  {% else %}
+  <p class="legend">Red lines exist only in {{ report.left }}; green lines exist only in {{ report.right }}. Sections are compared as units; reordered lines are not drift except in ACLs.</p>
+  {% endif %}
+  {% if not report.has_drift %}
+  <div class="clean">No drift: {{ report.right }} matches {{ report.left }}.</div>
+  {% endif %}
+  {% for c in report.changes %}
+  <div class="section">
+    <div class="head"><span class="kind {{ c.kind }}">{{ 'missing' if (report.mode == 'golden' and c.kind == 'removed') else c.kind }}</span><code>{{ c.section }}</code>{% if c.ordered %}<span class="ordered">order-sensitive</span>{% endif %}</div>
+    <div class="lines">
+      {% for line in c.removed %}<div class="del">- {{ line }}</div>{% endfor %}
+      {% for line in c.added %}<div class="add">+ {{ line }}</div>{% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</main>
+</body>
+</html>

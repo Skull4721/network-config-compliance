@@ -1,0 +1,469 @@
+# Baseline security rules for Cisco IOS / IOS XE routers and switches.
+#
+# Check types:
+#   global_present  - a top-level line matching `pattern` must exist (min_count, default 1)
+#   global_absent   - no top-level line may match `pattern` (one finding per offending line)
+#   section         - every top-level section matching `parent` must satisfy require / require_any / forbid
+#   interface       - every selected interface must satisfy require / require_any / forbid
+#                     (selection: modes, applies_to.interface_roles / exclude_roles, include_shutdown,
+#                      physical_only; `unless_global` passes the rule when a global line matches)
+#   exec_timeout    - every section matching `parent` must set an exec-timeout of 1..max_minutes
+#
+# applies_to:
+#   device_types     - router / switch (or any value set with "! ncc-device-type: <type>")
+#   interface_roles  - roles from description tags like "[user]" or "[edge]", plus the
+#                      inferred roles access / trunk / routed / none / unused
+#   when_present     - the rule is not applicable unless a global line matches this regex
+#
+# References were checked against the CIS benchmark item titles published for
+# Cisco IOS XE 17.x (v2.1.x) and Cisco IOS 15 (v4.1.1). Rules without a CIS item
+# have no reference rather than a guessed one.
+
+rules:
+  # --------------------------------------------------------------- management plane
+  - id: NCC-MGMT-001
+    title: VTY lines accept SSH only
+    severity: high
+    category: management-plane
+    description: >
+      Telnet sends usernames, passwords and every command in clear text. Remote
+      management lines must allow SSH and nothing else. If no "transport input"
+      line is present, older images default to allowing Telnet.
+    check:
+      type: section
+      parent: "^line vty "
+      require: ["^transport input ssh$"]
+      forbid: ["^transport input .*\\b(telnet|all)\\b"]
+    remediation:
+      - transport input ssh
+    references:
+      - "CIS Cisco IOS XE 17.x 1.2.2 Set 'transport input ssh' for 'line vty' connections"
+
+  - id: NCC-MGMT-002
+    title: SSH version 2 is enforced
+    severity: high
+    category: management-plane
+    description: >
+      SSH version 1 has known cryptographic weaknesses. Pinning version 2 stops
+      clients from negotiating down.
+    check:
+      type: global_present
+      pattern: "^ip ssh version 2$"
+    remediation:
+      - ip ssh version 2
+    references:
+      - "CIS Cisco IOS XE 17.x 2.1.1.2 Set version 2 for 'ip ssh version'"
+
+  - id: NCC-MGMT-003
+    title: VTY lines have an access-class
+    severity: medium
+    category: management-plane
+    description: >
+      An access-class limits which source addresses can open a management session,
+      so a leaked password alone is not enough to log in from anywhere.
+    check:
+      type: section
+      parent: "^line vty "
+      require: ["^access-class \\S+ in( vrf-also)?$"]
+    remediation:
+      - access-class MGMT-ACCESS in
+    references:
+      - "CIS Cisco IOS XE 17.x 1.2.5 Set 'access-class' for 'line vty'"
+
+  - id: NCC-MGMT-004
+    title: Console idle timeout is 10 minutes or less
+    severity: medium
+    category: management-plane
+    description: >
+      An unattended console session left logged in gives anyone with physical
+      access full control. "exec-timeout 0 0" disables the timeout entirely.
+    check:
+      type: exec_timeout
+      parent: "^line con "
+      max_minutes: 10
+    remediation:
+      - exec-timeout 10 0
+    references:
+      - "CIS Cisco IOS XE 17.x 1.2.7 Set 'exec-timeout' to less than or equal to 10 minutes 'line console 0'"
+
+  - id: NCC-MGMT-005
+    title: VTY idle timeout is 10 minutes or less
+    severity: medium
+    category: management-plane
+    description: >
+      Idle remote sessions tie up VTY lines and can be hijacked from an unlocked
+      workstation. Set an explicit timeout of 10 minutes or less.
+    check:
+      type: exec_timeout
+      parent: "^line vty "
+      max_minutes: 10
+    remediation:
+      - exec-timeout 10 0
+    references:
+      - "CIS Cisco IOS XE 17.x 1.2.8 Set 'exec-timeout' to less than or equal to 10 minutes 'line vty'"
+
+  - id: NCC-MGMT-006
+    title: Plain HTTP management server is disabled
+    severity: high
+    category: management-plane
+    description: >
+      The HTTP server exposes the web UI and REST endpoints without encryption.
+      Use "ip http secure-server" if web management is needed at all.
+    check:
+      type: global_absent
+      pattern: "^ip http server$"
+    remediation:
+      - no ip http server
+
+  - id: NCC-MGMT-007
+    title: A login or MOTD banner is configured
+    severity: low
+    category: management-plane
+    description: >
+      A warning banner states that access is restricted and monitored. Many
+      organisations need it before unauthorised access can be acted on.
+    check:
+      type: global_present
+      pattern: "^banner (login|motd)$"
+    remediation:
+      - "banner login ^C Authorized access only. Activity is logged. ^C"
+    references:
+      - "CIS Cisco IOS XE 17.x 1.3.2 Set the 'banner-text' for 'banner login'"
+      - "CIS Cisco IOS XE 17.x 1.3.3 Set the 'banner-text' for 'banner motd'"
+
+  # ----------------------------------------------------------------- authentication
+  - id: NCC-AUTH-001
+    title: Enable secret is set
+    severity: critical
+    category: authentication
+    description: >
+      Privileged EXEC mode must be protected by a hashed "enable secret".
+      Without it, anyone at user EXEC can become an administrator.
+    check:
+      type: global_present
+      pattern: "^enable secret "
+    remediation:
+      - enable algorithm-type scrypt secret <NEW-ENABLE-SECRET>
+    references:
+      - "CIS Cisco IOS XE 17.x 1.4.1 Set 'password' for 'enable secret'"
+
+  - id: NCC-AUTH-002
+    title: Legacy enable password is removed
+    severity: high
+    category: authentication
+    description: >
+      "enable password" is stored in clear text or reversible type 7. It is
+      ignored when an enable secret exists but still leaks a password that is
+      often reused elsewhere.
+    check:
+      type: global_absent
+      pattern: "^enable password "
+    remediation:
+      - no enable password
+
+  - id: NCC-AUTH-003
+    title: Service password-encryption is enabled
+    severity: medium
+    category: authentication
+    description: >
+      Hides clear-text line and legacy passwords in show output and backups.
+      Type 7 is reversible, so this is a shoulder-surfing control, not real
+      protection; NCC-AUTH-004 covers the real fix.
+    check:
+      type: global_present
+      pattern: "^service password-encryption$"
+    remediation:
+      - service password-encryption
+    references:
+      - "CIS Cisco IOS XE 17.x 1.4.2 Enable 'service password-encryption'"
+
+  - id: NCC-AUTH-004
+    title: Local users use a hashed secret, not a password
+    severity: high
+    category: authentication
+    description: >
+      "username X password" stores type 0 (clear) or type 7 (trivially reversible)
+      credentials. "username X secret" stores a one-way hash (type 8 or 9 on
+      current images).
+    check:
+      type: global_absent
+      pattern: "^username \\S+ (.* )?password "
+    remediation:
+      - username <USER> privilege <LEVEL> algorithm-type scrypt secret <NEW-SECRET>
+    references:
+      - "CIS Cisco IOS XE 17.x 1.4.3 Set 'username secret' for all local users"
+
+  - id: NCC-AUTH-005
+    title: AAA new-model is enabled
+    severity: high
+    category: authentication
+    description: >
+      AAA new-model enables method lists, so logins can be authenticated against
+      TACACS+ or RADIUS with a local fallback and accounted per user.
+    check:
+      type: global_present
+      pattern: "^aaa new-model$"
+    remediation:
+      - aaa new-model
+      - aaa authentication login default group tacacs+ local
+    references:
+      - "CIS Cisco IOS XE 17.x 1.1.1 Enable 'aaa new-model'"
+
+  # --------------------------------------------------------------------------- SNMP
+  - id: NCC-SNMP-001
+    title: No default SNMP community strings
+    severity: critical
+    category: snmp
+    description: >
+      "public" and "private" are the first strings every scanner tries. A device
+      answering to them leaks its full configuration state, or accepts changes
+      if the community is RW.
+    check:
+      type: global_absent
+      pattern: "(?i)^snmp-server community (public|private)\\b"
+    remediation:
+      - no snmp-server community public
+      - no snmp-server community private
+    references:
+      - "CIS Cisco IOS XE 17.x 1.5.2 Unset 'private' for 'snmp-server community'"
+      - "CIS Cisco IOS XE 17.x 1.5.3 Unset 'public' for 'snmp-server community'"
+
+  - id: NCC-SNMP-002
+    title: No read-write SNMP communities
+    severity: high
+    category: snmp
+    description: >
+      An RW community lets anyone who learns the string change the running
+      config or copy it to a TFTP server. Make changes through SSH instead.
+    check:
+      type: global_absent
+      pattern: "^snmp-server community \\S+ (view \\S+ )?RW\\b"
+    remediation:
+      - no snmp-server community <COMMUNITY> RW
+    references:
+      - "CIS Cisco IOS XE 17.x 1.5.4 Do not set 'RW' for any 'snmp-server community'"
+
+  - id: NCC-SNMP-003
+    title: SNMPv1/v2c communities are replaced by SNMPv3
+    severity: medium
+    category: snmp
+    description: >
+      SNMPv1 and v2c send the community string in clear text with every poll.
+      SNMPv3 adds per-user authentication and encryption.
+    check:
+      type: global_absent
+      pattern: "^snmp-server community "
+    remediation:
+      - snmp-server group NMS-RO v3 priv read NMS-VIEW access SNMP-ACL
+      - snmp-server user <USER> NMS-RO v3 auth sha <AUTH-KEY> priv aes 128 <PRIV-KEY>
+      - no snmp-server community <COMMUNITY>
+
+  - id: NCC-SNMP-004
+    title: SNMPv3 groups require encryption (priv)
+    severity: medium
+    category: snmp
+    description: >
+      An SNMPv3 group at "noauth" or "auth" level still sends data in clear text.
+      Use the "priv" security level.
+    applies_to:
+      when_present: "^snmp-server group "
+    check:
+      type: global_absent
+      pattern: "^snmp-server group \\S+ v3 (noauth|auth)\\b"
+    remediation:
+      - snmp-server group <GROUP> v3 priv
+    references:
+      - "CIS Cisco IOS XE 17.x 1.5.9 Set 'priv' for each 'snmp-server group' using SNMPv3"
+
+  # ------------------------------------------------------------- logging and time
+  - id: NCC-LOG-001
+    title: Logs are sent to a remote syslog host
+    severity: high
+    category: logging
+    description: >
+      Local log buffers are small and lost on reload. A remote syslog server keeps
+      an audit trail an attacker on the device cannot erase.
+    check:
+      type: global_present
+      pattern: "^logging (host \\S+|(\\d{1,3}\\.){3}\\d{1,3}\\b)"
+    remediation:
+      - logging host <SYSLOG-SERVER-IP>
+      - logging trap informational
+    references:
+      - "CIS Cisco IOS 15 2.2.4 Set IP address for 'logging host'"
+
+  - id: NCC-LOG-002
+    title: Log messages carry date and time stamps
+    severity: low
+    category: logging
+    description: >
+      Without timestamps, log lines from different devices cannot be put in order
+      during an incident review.
+    check:
+      type: global_present
+      pattern: "^service timestamps log datetime"
+    remediation:
+      - service timestamps log datetime msec localtime show-timezone
+
+  - id: NCC-TIME-001
+    title: NTP servers are configured
+    severity: medium
+    category: logging
+    description: >
+      Accurate clocks are needed for log correlation, certificate validation and
+      time-based ACLs.
+    check:
+      type: global_present
+      pattern: "^ntp server "
+    remediation:
+      - ntp server <NTP-SERVER-1>
+      - ntp server <NTP-SERVER-2>
+    references:
+      - "CIS Cisco IOS XE 17.x 2.3.2 Set 'ip address' for 'ntp server'"
+
+  # ------------------------------------------------------------------- layer 2 ports
+  - id: NCC-L2-001
+    title: Unused switch ports are shut down
+    severity: medium
+    category: layer2
+    description: >
+      A live port with nothing on it lets anyone plug in. Ports tagged [unused] or
+      described as unused/spare must be administratively down.
+    applies_to:
+      device_types: [switch]
+      interface_roles: [unused]
+    check:
+      type: interface
+      include_shutdown: true
+      require: ["^shutdown$"]
+    remediation:
+      - shutdown
+
+  - id: NCC-L2-002
+    title: Access ports are not in VLAN 1
+    severity: medium
+    category: layer2
+    description: >
+      VLAN 1 is the default VLAN and carries control traffic (CDP, VTP, DTP). User
+      devices belong in a dedicated VLAN. An access port with no "switchport
+      access vlan" line is in VLAN 1.
+    applies_to:
+      device_types: [switch]
+    check:
+      type: interface
+      modes: [access]
+      require: ["^switchport access vlan (?!1$)\\d+$"]
+    remediation:
+      - switchport access vlan <USER-VLAN>
+
+  - id: NCC-L2-003
+    title: BPDU guard is on for access ports
+    severity: high
+    category: layer2
+    description: >
+      BPDU guard err-disables an access port that receives a spanning-tree BPDU,
+      which stops a rogue or looped switch from changing the STP topology.
+    applies_to:
+      device_types: [switch]
+      exclude_roles: [uplink]
+    check:
+      type: interface
+      modes: [access]
+      require_any: ["^spanning-tree bpduguard enable$"]
+      unless_global: "^spanning-tree portfast (edge )?bpduguard default$"
+    remediation:
+      - spanning-tree portfast
+      - spanning-tree bpduguard enable
+
+  - id: NCC-L2-004
+    title: User ports use port-security or 802.1X
+    severity: high
+    category: layer2
+    description: >
+      Ports where people plug in (tagged [user]) need some control over which
+      devices may connect: port-security MAC limits or 802.1X authentication.
+    applies_to:
+      device_types: [switch]
+      interface_roles: [user]
+    check:
+      type: interface
+      modes: [access]
+      require_any:
+        - "^switchport port-security$"
+        - "^authentication port-control auto$"
+        - "^access-session port-control auto$"
+    remediation:
+      - switchport port-security
+      - switchport port-security maximum 2
+      - switchport port-security violation restrict
+
+  - id: NCC-L2-005
+    title: Trunks do not use VLAN 1 as the native VLAN
+    severity: low
+    category: layer2
+    description: >
+      Untagged traffic on a trunk lands in the native VLAN. Leaving it as VLAN 1
+      enables double-tagging VLAN hopping. Use an unused, dedicated native VLAN.
+    applies_to:
+      device_types: [switch]
+    check:
+      type: interface
+      modes: [trunk]
+      require: ["^switchport trunk native vlan (?!1$)\\d+$"]
+    remediation:
+      - switchport trunk native vlan <NATIVE-VLAN>
+
+  # --------------------------------------------------------------- routers and edge
+  - id: NCC-EDGE-001
+    title: CDP is disabled on edge interfaces
+    severity: medium
+    category: edge
+    description: >
+      CDP advertises the model, IOS version and management address to whatever
+      is on the other side of the link. Turn it off on interfaces facing an ISP,
+      a partner or the internet (tag them [edge]).
+    applies_to:
+      interface_roles: [edge]
+    check:
+      type: interface
+      physical_only: false
+      require: ["^no cdp enable$"]
+      unless_global: "^no cdp run$"
+    remediation:
+      - no cdp enable
+    references:
+      - "CIS Cisco IOS XE 17.x 2.1.2 Set 'no cdp run'"
+
+  - id: NCC-EDGE-002
+    title: Edge interfaces filter inbound traffic
+    severity: high
+    category: edge
+    description: >
+      An interface facing an untrusted network needs an inbound ACL or membership
+      in a zone-based firewall zone. Otherwise only the routing table stands
+      between the internet and the inside.
+    applies_to:
+      interface_roles: [edge]
+    check:
+      type: interface
+      physical_only: false
+      require_any:
+        - "^ip access-group \\S+ in$"
+        - "^zone-member security \\S+$"
+    remediation:
+      - ip access-group EDGE-IN in
+
+  - id: NCC-RTR-001
+    title: IP source routing is disabled
+    severity: medium
+    category: edge
+    description: >
+      Source-routed packets let the sender choose the path, which can be used to
+      get around filters. IOS shows "no ip source-route" when it is disabled.
+    applies_to:
+      device_types: [router]
+    check:
+      type: global_present
+      pattern: "^no ip source-route$"
+    remediation:
+      - no ip source-route

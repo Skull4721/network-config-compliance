@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+  :root {
+    --ink: #1d2433; --muted: #5b6478; --line: #e3e6ec; --bg: #f5f6f8; --card: #ffffff;
+    --critical: #b42318; --high: #c4320a; --medium: #a15c07; --low: #475467;
+    --good: #067647; --fair: #a15c07; --poor: #b42318; --accent: #1f4e8c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--bg); }
+  header.top { background: #1d2433; color: #fff; padding: 22px 32px; }
+  header.top h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  header.top .meta { color: #b8c0d0; font-size: 12.5px; margin-top: 4px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 32px 48px; }
+  h2 { font-size: 16px; margin: 28px 0 10px; }
+  .tiles { display: grid; grid-template-columns: 1.4fr repeat(5, 1fr); gap: 12px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  .tile .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .tile .value { font-size: 26px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tile.score .value { font-size: 34px; }
+  .good { color: var(--good); } .fair { color: var(--fair); } .poor { color: var(--poor); }
+  .sev-critical { color: var(--critical); } .sev-high { color: var(--high); } .sev-medium { color: var(--medium); } .sev-low { color: var(--low); }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #fafbfc; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .zero { color: #b0b6c3; }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  .bar { display: inline-block; width: 110px; height: 8px; background: #eceef2; border-radius: 4px; vertical-align: middle; margin-right: 8px; overflow: hidden; }
+  .bar span { display: block; height: 100%; }
+  .bar .good { background: var(--good); } .bar .fair { background: var(--fair); } .bar .poor { background: var(--poor); }
+  .badge { display: inline-block; font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 4px; color: #fff; min-width: 64px; text-align: center; }
+  .badge.critical { background: var(--critical); } .badge.high { background: var(--high); } .badge.medium { background: var(--medium); } .badge.low { background: var(--low); }
+  .badge.waived { background: #7a8296; }
+  .device { background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin-top: 18px; }
+  .device > .head { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .device > .head h3 { margin: 0; font-size: 17px; }
+  .device > .head .sub { color: var(--muted); font-size: 12.5px; }
+  .device > .head .score { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .device .body { padding: 6px 18px 16px; }
+  details.rule { border-bottom: 1px solid var(--line); padding: 10px 0; }
+  details.rule:last-of-type { border-bottom: 0; }
+  details.rule > summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: center; }
+  details.rule > summary::-webkit-details-marker { display: none; }
+  .rid { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 12px; color: var(--muted); }
+  .count { margin-left: auto; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .why { color: #3a4255; margin: 8px 0 6px; max-width: 900px; }
+  .refs { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
+  .loc { width: 100%; border: 0; margin: 6px 0; }
+  .loc td, .loc th { padding: 4px 8px; font-size: 13px; }
+  code, pre { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 12.5px; }
+  pre { background: #0f1729; color: #e6edf7; padding: 10px 12px; border-radius: 6px; overflow-x: auto; margin: 6px 0 0; }
+  .label-sm { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 8px; }
+  .pass-list { color: var(--muted); font-size: 13px; columns: 2; padding-left: 18px; }
+  details.more { margin-top: 12px; }
+  details.more > summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+  .clean { color: var(--good); font-weight: 600; padding: 10px 0; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 32px; }
+  @media print { body { background: #fff; } }
+  @media (max-width: 860px) { .tiles { grid-template-columns: repeat(2, 1fr); } .pass-list { columns: 1; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>{{ title }}</h1>
+  <div class="meta">Generated {{ generated_at }} &middot; network-config-compliance {{ version }} &middot; {{ fleet.devices|length }} device(s) &middot; {{ fleet.devices[0].results|length if fleet.devices else 0 }} rules</div>
+</header>
+<main>
+  {% set counts = fleet.counts() %}
+  <div class="tiles">
+    <div class="tile score"><div class="label">Fleet score</div><div class="value {{ band(fleet.score) }}">{{ "%.1f"|format(fleet.score) }}%</div></div>
+    <div class="tile"><div class="label">Devices</div><div class="value">{{ fleet.devices|length }}</div></div>
+    {% for sev in severities %}
+    <div class="tile"><div class="label">{{ sev }} fails</div><div class="value {{ 'sev-' ~ sev if counts[sev] else 'zero' }}">{{ counts[sev] }}</div></div>
+    {% endfor %}
+  </div>
+
+  <h2>Devices</h2>
+  <table>
+    <thead><tr><th>Device</th><th>Type</th><th>Score</th>{% for sev in severities %}<th class="num">{{ sev }}</th>{% endfor %}<th class="num">Waived</th></tr></thead>
+    <tbody>
+    {% for d in fleet.devices|sort(attribute='score') %}
+      {% set c = d.counts() %}{% set s = d.status_counts() %}
+      <tr>
+        <td><a href="#dev-{{ d.device.name }}">{{ d.device.name }}</a><div class="rid">{{ d.device.source }}</div></td>
+        <td>{{ d.device.device_type }}</td>
+        <td><span class="bar"><span class="{{ band(d.score) }}" style="width: {{ d.score }}%"></span></span><strong class="{{ band(d.score) }}">{{ "%.1f"|format(d.score) }}%</strong></td>
+        {% for sev in severities %}<td class="num {{ 'sev-' ~ sev if c[sev] else 'zero' }}">{{ c[sev] }}</td>{% endfor %}
+        <td class="num {{ '' if s['waived'] else 'zero' }}">{{ s['waived'] }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% set common = fleet.rule_failure_counts() %}
+  {% if common %}
+  <h2>Most common failures</h2>
+  <table>
+    <thead><tr><th>Severity</th><th>Rule</th><th>Title</th><th class="num">Devices failing</th></tr></thead>
+    <tbody>
+    {% for rule, n in common[:10] %}
+      <tr><td><span class="badge {{ rule.severity }}">{{ rule.severity }}</span></td><td class="rid">{{ rule.id }}</td><td>{{ rule.title }}</td><td class="num">{{ n }} / {{ fleet.devices|length }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <h2>Findings by device</h2>
+  {% for d in fleet.devices %}
+  {% set s = d.status_counts() %}
+  <section class="device" id="dev-{{ d.device.name }}">
+    <div class="head">
+      <div><h3>{{ d.device.name }}</h3><div class="sub">{{ d.device.device_type }} &middot; {{ d.device.source }} &middot; {{ s['pass'] }} passed, {{ s['fail'] }} failed, {{ s['waived'] }} waived, {{ s['not_applicable'] }} not applicable</div></div>
+      <div class="score {{ band(d.score) }}">{{ "%.1f"|format(d.score) }}%</div>
+    </div>
+    <div class="body">
+      {% set failed = d.results|selectattr('status', 'equalto', FAIL)|list %}
+      {% if not failed %}<div class="clean">All applicable rules pass.</div>{% endif %}
+      {% for r in failed|sort(attribute='rule.weight', reverse=True) %}
+      <details class="rule" {% if r.rule.severity in ('critical', 'high') %}open{% endif %}>
+        <summary><span class="badge {{ r.rule.severity }}">{{ r.rule.severity }}</span><span class="rid">{{ r.rule.id }}</span><strong>{{ r.rule.title }}</strong><span class="count">{{ r.findings|length }} finding{{ '' if r.findings|length == 1 else 's' }}</span></summary>
+        <p class="why">{{ r.rule.description }}</p>
+        {% if r.rule.references %}<p class="refs">{{ r.rule.references|join(' · ') }}</p>{% endif %}
+        <table class="loc">
+          <thead><tr><th>Where</th><th class="num">Line</th><th>Issue</th></tr></thead>
+          <tbody>
+          {% for f in r.findings %}<tr><td><code>{{ f.section or 'global' }}</code></td><td class="num">{{ f.line_no or '' }}</td><td>{{ f.message }}</td></tr>{% endfor %}
+          </tbody>
+        </table>
+        <div class="label-sm">Remediation (from global config mode)</div>
+        <pre>{% for block in r.remediation_blocks() %}{{ block|join('\n') }}
+{% endfor %}</pre>
+      </details>
+      {% endfor %}
+      {% set waived = d.results|selectattr('status', 'equalto', WAIVED)|list %}
+      {% if waived %}
+      <div class="label-sm">Waived</div>
+      <ul class="pass-list">{% for r in waived %}<li><span class="rid">{{ r.rule.id }}</span> {{ r.rule.title }} &mdash; <em>{{ r.waiver_reason }}</em></li>{% endfor %}</ul>
+      {% endif %}
+      {% if failed %}
+      <details class="more"><summary>Full fix script for {{ d.device.name }}</summary>
+        <pre>configure terminal
+{{ d.fix_script()|join('\n') }}
+end
+write memory</pre>
+      </details>
+      {% endif %}
+      {% set passed = d.results|selectattr('status', 'equalto', PASS)|list %}
+      <details class="more"><summary>{{ passed|length }} passing rules</summary>
+        <ul class="pass-list">{% for r in passed %}<li><span class="rid">{{ r.rule.id }}</span> {{ r.rule.title }}</li>{% endfor %}</ul>
+      </details>
+    </div>
+  </section>
+  {% endfor %}
+  <footer>Scores weight each failed rule by severity (critical 10, high 5, medium 3, low 1). Review remediation commands before applying them; values in &lt;ANGLE-BRACKETS&gt; are placeholders.</footer>
+</main>
+</body>
+</html>

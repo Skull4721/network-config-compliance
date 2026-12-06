@@ -1,0 +1,17 @@
+# Variables for samples/golden/access-switch.j2
+hostname: access-sw-01
+ntp_servers: [10.10.5.10, 10.10.5.11]
+syslog_server: 10.10.5.30
+mgmt_subnet: 10.10.5.0
+mgmt_wildcard: 0.0.0.255
+user_vlan: 20
+native_vlan: 999
+uplink: GigabitEthernet1/0/48
+user_ports:
+  - GigabitEthernet1/0/1
+  - GigabitEthernet1/0/2
+  - GigabitEthernet1/0/3
+unused_ports:
+  - GigabitEthernet1/0/5
+  - GigabitEthernet1/0/6
+  - GigabitEthernet1/0/7
