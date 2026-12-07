@@ -289,6 +289,34 @@ The suite has 229 tests and measured 99% line and branch coverage on the last lo
 - `fetch` against a fake netmiko connection, including timeouts, bad output and netmiko not being installed
 - the sample data itself, so the demo in this README keeps working
 
+## Tech stack
+
+| Area | Tools |
+|---|---|
+| Language | Python 3.12+ |
+| CLI | Typer |
+| Rules | YAML compliance rules |
+| Reports | Jinja2 HTML reports |
+| Device access | Optional Netmiko fetch over SSH |
+| Quality | pytest + coverage, Ruff |
+| CI | GitHub Actions |
+
+## Project layout
+
+```text
+src/netcompliance/               Config parser, rules engine, drift detection, reports and CLI
+samples/configs/                 Example device configs
+samples/golden/, samples/fixed/  Golden baselines and fixed versions for drift demos
+docs/                            Screenshots
+tests/                           pytest suite
+```
+
+## What CI checks
+
+Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml):
+
+- **Lint and test**: Lint; Test; Remediated sample config must score 100%; Remediated sample config must match its golden template; Build demo report from sample fleet (findings expected, so exit code is not enforced)
+
 ## Design decisions and trade-offs
 
 - **Own parser instead of ciscoconfparse2.** The tool needs a small subset (hierarchy, banners, ranges, directives) and full control over banner handling, which is where generic parsers most often go wrong. Writing it kept the dependency list to three packages and made the edge cases explicit in tests. The cost is that other platforms (NX-OS, ASA, Junos) are not covered.
