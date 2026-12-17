@@ -6,9 +6,9 @@ Audit Cisco IOS / IOS XE router and switch configs against a security baseline, 
 
 ![Fleet overview of the HTML report](docs/report-overview.png)
 
-## The problem
+## Audit workflow
 
-Network teams are regularly asked to prove that every router and switch meets a hardening baseline: no Telnet, no default SNMP communities, logging to a central server, unused ports shut, and so on. Doing that by reading `show running-config` output by hand does not scale past a handful of devices, and it does not catch the slow drift that happens when people make one-off changes at 2 a.m.
+The CLI checks Cisco IOS and IOS XE configurations against a YAML security baseline and compares configuration revisions for drift.
 
 `ncc` reads saved running-configs (or pulls them over SSH), checks them against rules written in YAML, and produces:
 
@@ -30,7 +30,7 @@ Network teams are regularly asked to prove that every router and switch meets a 
 - **Golden templates** in Jinja2 with per-device variable files, in "required lines" mode or `--strict` mode.
 - **Optional `fetch`** command that pulls configs with netmiko. It is an optional extra and is mocked in tests; nothing else needs network access.
 
-## Quick start (about 2 minutes)
+## Quick start
 
 Requires Python 3.12 or newer.
 
@@ -337,7 +337,7 @@ Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml):
 - `fetch` has been tested only against a fake connection in this repository, not against real hardware.
 - Only the built-in baseline's CIS item titles were checked; rule references are a pointer to the benchmark, not a claim of full CIS coverage.
 
-## Ideas for later
+## Roadmap
 
 - A separate waiver file with expiry dates, and a report section for expired waivers
 - NX-OS and ASA parsers behind the same rule engine
